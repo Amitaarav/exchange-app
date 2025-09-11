@@ -2,6 +2,7 @@ import axios from "axios";
 import dotenv from "dotenv";
 
 dotenv.config();
+
 const BASE_URL = process.env.BASE_URL;
 const TOTAL_BIDS = process.env.TOTAL_BIDS as unknown as number ;
 const TOTAL_ASK = process.env.TOTAL_ASK as unknown as number;
@@ -68,11 +69,11 @@ async function cancelBidsMoreThan(openOrders: any[], price: number) {
 
 async function cancelAsksLessThan(openOrders: any[], price: number) {
     let promises: any[] = [];
-    openOrders.map(o => {
-        if (o.side === "sell" && (o.price < price || Math.random() < 0.5)) {
+    openOrders.map(openOrder => {
+        if (openOrder.side === "sell" && (openOrder.price < price || Math.random() < 0.5)) {
             promises.push(axios.delete(`${BASE_URL}/api/v1/order`, {
                 data: {
-                    orderId: o.orderId,
+                    orderId: openOrder.orderId,
                     market: MARKET
                 }
             }));

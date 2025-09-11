@@ -6,6 +6,7 @@ export const orderRouter = Router();
 
 orderRouter.post("/", async (req, res) => {
     const { market, price, quantity, side, userId } = req.body;
+    
     console.log({ market, price, quantity, side, userId })
     //TODO: can u make the type of the response object right? Right now it is a union.
     const response = await RedisManager.getInstance().sendAndAwait({

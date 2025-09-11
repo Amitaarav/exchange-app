@@ -6,6 +6,7 @@ import { tradesRouter } from "./routes/trades";
 import { klineRouter } from "./routes/kline";
 import { tickersRouter } from "./routes/ticker";
 import { balanceRouter } from "./routes/balance"
+
 const app = express();
 app.use(cors());
 app.use(express.json());

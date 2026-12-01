@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-services:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [api, engine, db, websockets, market-maker]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install and build ${{ matrix.service }}
+        working-directory: ${{ matrix.service }}
+        run: |
+          npm ci || npm install
+          npm run build
+      - name: Run unit tests (engine)
+        if: matrix.service == 'engine'
+        working-directory: engine
+        run: npx vitest run
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install and build frontend
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_BACKEND_HTTP_URL: http://localhost:3000
+          NEXT_PUBLIC_BACKEND_WS_URL: ws://localhost:3001
+        run: |
+          npm ci || npm install
+          npm run build

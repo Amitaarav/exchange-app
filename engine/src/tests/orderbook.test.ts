@@ -1,148 +1,83 @@
 import { describe, expect, it } from "vitest";
 import { Orderbook } from "../trade/Orderbook";
+import { addNumbersExact, mulNumbersExact, subNumbersExact } from "../trade/fixedPoint";
 
-describe("Simple orders", () => {
-    it("Empty orderbook should not be filled", () => {
-        const orderbook = new Orderbook("TATA", [], [], 0, 0);
-        const order = {
-            price: 1000,
-            quantity: 1,
-            orderId: "1",
-            filled: 0,
-            side: "buy" as ("buy" | "sell"),
-            userId: "1"
-        };
-        const { fills, executedQty } = orderbook.addOrder(order);
-        expect(fills.length).toBe(0);
-        expect(executedQty).toBe(0);
-    });
-
-    it("Can be partially filled", () => {
-        const orderbook = new Orderbook("TATA", [{
-            price: 1000,
-            quantity: 1,
-            orderId: "1",
-            filled: 0,
-            side: "buy" as ("buy" | "sell"),
-            userId: "1"
-        }], [], 0, 0);
-
-        const order = {
-            price: 1000,
-            quantity: 2,
-            orderId: "2",
-            filled: 0,
-            side: "sell" as ("buy" | "sell"),
-            userId: "2"
-        };
-
-        const { fills, executedQty } = orderbook.addOrder(order);
-        expect(fills.length).toBe(1);
-        expect(executedQty).toBe(1);
-    });
-
-    it("Can be partially filled", () => {
-        const orderbook = new Orderbook("TATA", [{
-            price: 999,
-            quantity: 1,
-            orderId: "1",
-            filled: 0,
-            side: "buy" as ("buy" | "sell"),
-            userId: "1"
-        }],
-        [{
-            price: 1001,
-            quantity: 1,
-            orderId: "2",
-            filled: 0,
-            side: "sell" as ("buy" | "sell"),
-            userId: "2"
-        }], 0, 0);
-
-        const order = {
-            price: 1001,
-            quantity: 2,
-            orderId: "3",
-            filled: 0,
-            side: "buy" as ("buy" | "sell"),
-            userId: "3"
-        };
-
-        const { fills, executedQty } = orderbook.addOrder(order);
-        expect(fills.length).toBe(1);
-        expect(executedQty).toBe(1);
-        expect(orderbook.bids.length).toBe(2);
-        expect(orderbook.asks.length).toBe(0);
+describe("Fixed-point arithmetic", () => {
+    it("avoids IEEE-754 floating-point drift", () => {
+        expect(addNumbersExact(0.1, 0.2)).toBe(0.3);
+        expect(subNumbersExact(0.3, 0.1)).toBe(0.2);
+        expect(mulNumbersExact(19.99, 3)).toBe(59.97);
     });
 });
 
-describe("Self trade prevention", () => {
-    it.todo("User cant self trade", () => { 
-        const orderbook = new Orderbook("TATA", [{
-            price: 999,
-            quantity: 1,
-            orderId: "1",
-            filled: 0,
-            side: "buy" as ("buy" | "sell"),
-            userId: "1"
-        }],
-        [{
-            price: 1001,
-            quantity: 1,
-            orderId: "2",
-            filled: 0,
-            side: "sell" as ("buy" | "sell"),
-            userId: "2"
-        }], 0, 0);
+describe("Orderbook matching invariants", () => {
+    it("matches asks in price-time priority and handles partial fills", () => {
+        const book = new Orderbook("TATA", [], [], 0, 0, "INR");
 
-        const order = {
-            price: 999,
-            quantity: 2,
-            orderId: "3",
-            filled: 0,
-            side: "sell" as ("buy" | "sell"),
-            userId: "3"
-        };
+        book.addOrder({ orderId: "a1", price: 102, quantity: 5, filled: 0, side: "sell", userId: "2" });
+        book.addOrder({ orderId: "a2", price: 100, quantity: 3, filled: 0, side: "sell", userId: "2" });
 
-        const { fills, executedQty } = orderbook.addOrder(order);
-        expect(fills.length).toBe(0);
-        expect(executedQty).toBe(0);
+        const res = book.addOrder({ orderId: "b1", price: 102, quantity: 4, filled: 0, side: "buy", userId: "1" });
+        expect(res.executedQty).toBe(4);
+        expect(res.fills).toHaveLength(2);
+        expect(res.fills[0].price).toBe("100");
+        expect(res.fills[0].qty).toBe(3);
+        expect(res.fills[1].price).toBe("102");
+        expect(res.fills[1].qty).toBe(1);
+
+        const depth = book.getDepth();
+        expect(depth.asks).toEqual([["102", "4"]]);
+        expect(depth.bids).toEqual([]);
     });
 
-});
+    it("rejects POST_ONLY orders that would cross the spread", () => {
+        const book = new Orderbook("TATA", [], [], 0, 0, "INR");
+        book.addOrder({ orderId: "a1", price: 100, quantity: 5, filled: 0, side: "sell", userId: "2" });
 
-describe("Precission errors are taken care of", () => {
-    // This does succeed right now as well, but can be flaky based on how long the decimals are
-    it.todo("Bid doesnt persist even with decimals", () => {
-        const orderbook = new Orderbook("TATA", [{
-            price: 999,
-            quantity: 0.551123,
-            orderId: "1",
+        const res = book.addOrder({
+            orderId: "b1",
+            price: 100,
+            quantity: 2,
             filled: 0,
-            side: "buy" as ("buy" | "sell"),
-            userId: "1"
-        }],
-        [{
-            price: 1001,
-            quantity: 0.551,
-            orderId: "2",
-            filled: 0,
-            side: "sell" as ("buy" | "sell"),
-            userId: "2"
-        }], 0, 0);
+            side: "buy",
+            userId: "1",
+            orderType: "POST_ONLY",
+        });
+        expect(res.rejected).toBe(true);
+        expect(res.executedQty).toBe(0);
+    });
 
-        const order = {
-            price: 999,
-            quantity: 0.551123,
-            orderId: "3",
-            filled: 0,
-            side: "sell" as ("buy" | "sell"),
-            userId: "3"
-        };
+    it("fills available liquidity for IOC without resting remainder", () => {
+        const book = new Orderbook("TATA", [], [], 0, 0, "INR");
+        book.addOrder({ orderId: "a1", price: 100, quantity: 2, filled: 0, side: "sell", userId: "2" });
 
-        const { fills, executedQty } = orderbook.addOrder(order);
-        expect(fills.length).toBe(1);
-        expect(orderbook.bids.length).toBe(0);
-        expect(orderbook.asks.length).toBe(1);
-    }); 
+        const res = book.addOrder({
+            orderId: "b1",
+            price: 100,
+            quantity: 5,
+            filled: 0,
+            side: "buy",
+            userId: "1",
+            orderType: "IOC",
+        });
+        expect(res.executedQty).toBe(2);
+        expect(book.getDepth().bids).toEqual([]);
+    });
+
+    it("prevents self-trading when stp is CANCEL_TAKER", () => {
+        const book = new Orderbook("TATA", [], [], 0, 0, "INR");
+        book.addOrder({ orderId: "a1", price: 100, quantity: 5, filled: 0, side: "sell", userId: "1" });
+
+        const res = book.addOrder({
+            orderId: "b1",
+            price: 100,
+            quantity: 3,
+            filled: 0,
+            side: "buy",
+            userId: "1",
+            stp: "CANCEL_TAKER",
+        });
+        expect(res.executedQty).toBe(0);
+        expect(book.getDepth().asks).toEqual([["100", "5"]]);
+    });
 });

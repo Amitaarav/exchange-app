@@ -5,6 +5,8 @@ export const ON_RAMP = "ON_RAMP";
 export const GET_OPEN_ORDERS = "GET_OPEN_ORDERS";
 
 export const GET_DEPTH = "GET_DEPTH";
+export const GET_BALANCE = "GET_BALANCE";
+export const GET_TICKERS = "GET_TICKERS";
 
 export type MessageFromOrderbook = {
     type: "DEPTH",
@@ -42,5 +44,27 @@ export type MessageFromOrderbook = {
         quantity: string,
         side: "buy" | "sell",
         userId: string
+    }[]
+} | {
+    type: "BALANCE",
+    payload: {
+        [asset: string]: {
+            available: number;
+            locked: number;
+        }
+    }
+} | {
+    type: "TICKERS",
+    payload: {
+        firstPrice: string;
+        high: string;
+        lastPrice: string;
+        low: string;
+        priceChange: string;
+        priceChangePercent: string;
+        quoteVolume: string;
+        symbol: string;
+        trades: string;
+        volume: string;
     }[]
 }

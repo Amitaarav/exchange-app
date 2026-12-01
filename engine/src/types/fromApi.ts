@@ -5,6 +5,8 @@ export const ON_RAMP = "ON_RAMP";
 
 export const GET_DEPTH = "GET_DEPTH";
 export const GET_OPEN_ORDERS = "GET_OPEN_ORDERS";
+export const GET_BALANCE = "GET_BALANCE";
+export const GET_TICKERS = "GET_TICKERS";
 
 
 //TODO: Can we share the types between the api and the engine?
@@ -41,4 +43,12 @@ export type MessageFromApi = {
         userId: string,
         market: string,
     }
+} | {
+    type: typeof GET_BALANCE,
+    data: {
+        userId: string,
+    }
+} | {
+    type: typeof GET_TICKERS,
+    data: {}
 }

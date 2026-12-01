@@ -10,13 +10,15 @@ async function main() {
     await redisClient.connect(); // connect the engine instance to redis using redisClient
     console.log("connected to redis");
 
-    // Gracefull Shutdown
-    // SIGINT Handling
-    process.on("SIGINT", async () => {
-        console.log("Shutting down ...")
+    // Graceful Shutdown
+    const shutdown = async () => {
+        console.log("Shutting down, persisting final snapshot...");
+        engine.saveSnapshot();
         await redisClient.quit();
-        process.exit(0)
-    })
+        process.exit(0);
+    };
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
     // synchrounously process messages ..... Enter in an infinite loop- to keep processing messages
     while (true) {
         try {

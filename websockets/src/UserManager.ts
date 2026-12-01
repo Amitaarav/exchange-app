@@ -11,6 +11,7 @@ export class UserManager {
         
     }
 
+    // Singleton pattern
     public static getInstance() {
         if (!this.instance)  {
             this.instance = new UserManager();

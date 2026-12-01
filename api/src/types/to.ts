@@ -1,4 +1,4 @@
-import { CANCEL_ORDER, CREATE_ORDER, GET_DEPTH, GET_OPEN_ORDERS, ON_RAMP } from "."
+import { CANCEL_ORDER, CREATE_ORDER, GET_BALANCE, GET_DEPTH, GET_OPEN_ORDERS, GET_TICKERS, ON_RAMP } from "."
 
 export type MessageToEngine = {
     type: typeof CREATE_ORDER,
@@ -33,4 +33,12 @@ export type MessageToEngine = {
         userId: string,
         market: string,
     }
+} | {
+    type: typeof GET_BALANCE,
+    data: {
+        userId: string,
+    }
+} | {
+    type: typeof GET_TICKERS,
+    data: {}
 }

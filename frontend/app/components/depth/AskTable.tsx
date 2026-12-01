@@ -1,47 +1,70 @@
 
-export const AskTable = ({ asks }: { asks: [string, string][] }) => {
-    let currentTotal = 0;
-    const relevantAsks = asks.slice(0, 15);
-    relevantAsks.reverse();
-    const asksWithTotal: [string, string, number][] = relevantAsks.map(([price, quantity]) => [price, quantity, currentTotal += Number(quantity)]);
-    const maxTotal = relevantAsks.reduce((acc, [_, quantity]) => acc + Number(quantity), 0);
-    asksWithTotal.reverse();
+export const AskTable = ({
+  asks,
+  onSelectPrice,
+}: {
+  asks: [string, string][];
+  onSelectPrice?: (price: string) => void;
+}) => {
+  let currentTotal = 0;
+  const relevantAsks = asks.slice(0, 14);
+  const asksWithTotal: [string, string, number][] = relevantAsks.map(([price, quantity]) => [
+    price,
+    quantity,
+    (currentTotal += Number(quantity)),
+  ]);
+  const maxTotal = relevantAsks.reduce((acc, [_, quantity]) => acc + Number(quantity), 0);
+  asksWithTotal.reverse();
 
-    return <div>
-        {asksWithTotal.map(([price, quantity, total]) => <Ask maxTotal={maxTotal} key={price} price={price} quantity={quantity} total={total} />)}
+  return (
+    <div className="flex flex-col">
+      {asksWithTotal.map(([price, quantity, total]) => (
+        <Ask
+          maxTotal={maxTotal}
+          key={price}
+          price={price}
+          quantity={quantity}
+          total={total}
+          onSelectPrice={onSelectPrice}
+        />
+      ))}
     </div>
-}
-function Ask({price, quantity, total, maxTotal}: {price: string, quantity: string, total: number, maxTotal: number}) {
-    return <div
-    style={{
-        display: "flex",
-        position: "relative",
-        width: "100%",
-        backgroundColor: "transparent",
-        overflow: "hidden",
-    }}
->
+  );
+};
+
+function Ask({
+  price,
+  quantity,
+  total,
+  maxTotal,
+  onSelectPrice,
+}: {
+  price: string;
+  quantity: string;
+  total: number;
+  maxTotal: number;
+  onSelectPrice?: (price: string) => void;
+}) {
+  const ratio = maxTotal > 0 ? Math.min(1, total / maxTotal) : 0;
+
+  return (
     <div
+      onClick={() => onSelectPrice?.(price)}
+      className="relative flex w-full overflow-hidden px-3 py-0.5 cursor-pointer hover-row tabular-nums"
+    >
+      <div
+        className="depth-bar absolute inset-y-0 right-0 w-full pointer-events-none"
         style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        width: `${(100 * total) / maxTotal}%`,
-        height: "100%",
-        background: "rgba(228, 75, 68, 0.325)",
-        transition: "width 0.3s ease-in-out",
+          background: "rgba(234, 56, 59, 0.16)",
+          transformOrigin: "right",
+          transform: `scaleX(${ratio})`,
         }}
-    ></div>
-    <div className="flex justify-between text-xs w-full">
-        <div>
-            {price}
-        </div>
-        <div>
-            {quantity}
-        </div>
-        <div>
-            {total?.toFixed(2)}
-        </div>
+      />
+      <div className="relative z-10 flex justify-between text-xs w-full leading-5">
+        <span className="text-[#ea383b] font-medium">{Number(price).toFixed(2)}</span>
+        <span className="text-slate-200">{Number(quantity).toFixed(2)}</span>
+        <span className="text-slate-400">{total.toFixed(2)}</span>
+      </div>
     </div>
-    </div>
+  );
 }

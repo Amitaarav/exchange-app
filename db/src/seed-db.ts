@@ -69,6 +69,47 @@ async function initializeDB() {
         GROUP BY bucket, currency_code;
     `);
 
+    await client.query(`
+        CREATE TABLE IF NOT EXISTS "users" (
+            id              SERIAL PRIMARY KEY,
+            email           TEXT UNIQUE NOT NULL,
+            password_hash   TEXT NOT NULL,
+            created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS "orders" (
+            order_id        TEXT PRIMARY KEY,
+            market          TEXT NOT NULL,
+            side            TEXT NOT NULL,
+            price           DOUBLE PRECISION,
+            quantity        DOUBLE PRECISION,
+            executed_qty    DOUBLE PRECISION NOT NULL DEFAULT 0,
+            status          TEXT NOT NULL DEFAULT 'OPEN',
+            updated_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS "trades" (
+            id              TEXT PRIMARY KEY,
+            market          TEXT NOT NULL,
+            price           DOUBLE PRECISION NOT NULL,
+            quantity        DOUBLE PRECISION NOT NULL,
+            quote_quantity  DOUBLE PRECISION NOT NULL,
+            is_buyer_maker  BOOLEAN NOT NULL,
+            executed_at     TIMESTAMP WITH TIME ZONE NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS "transfers" (
+            id              SERIAL PRIMARY KEY,
+            user_id         TEXT NOT NULL,
+            asset           TEXT NOT NULL,
+            amount          DOUBLE PRECISION NOT NULL,
+            type            TEXT NOT NULL,
+            status          TEXT NOT NULL,
+            idempotency_key TEXT UNIQUE,
+            created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        );
+    `);
+
     await client.end();
     console.log("Database initialized successfully");
 }

@@ -4,7 +4,15 @@ import { getBalance, placeOrder } from "../utils/httpClient";
 
 const DEFAULT_USER_ID = "1";
 
-export function SwapUI({ market }: { market: string }) {
+export function SwapUI({
+    market,
+    selectedPrice,
+    onOrderPlaced,
+}: {
+    market: string;
+    selectedPrice?: string;
+    onOrderPlaced?: () => void;
+}) {
     const [price, setPrice] = useState("1000");
     const [quantity, setQuantity] = useState("1");
     const [activeTab, setActiveTab] = useState<"buy" | "sell">("buy");
@@ -22,6 +30,12 @@ export function SwapUI({ market }: { market: string }) {
     useEffect(() => {
         refreshBalance();
     }, [market]);
+
+    useEffect(() => {
+        if (selectedPrice) {
+            setPrice(selectedPrice);
+        }
+    }, [selectedPrice]);
 
     const availableBalance = activeTab === "buy"
         ? balances[quoteAsset]?.available ?? 0
@@ -56,6 +70,7 @@ export function SwapUI({ market }: { market: string }) {
             });
             setStatus(res.orderId ? `Order ${res.orderId} placed (filled: ${res.executedQty})` : "Order rejected");
             refreshBalance();
+            onOrderPlaced?.();
         } catch (err) {
             setStatus("Failed to place order");
         } finally {

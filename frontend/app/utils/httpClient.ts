@@ -51,3 +51,20 @@ export async function placeOrder(order: {
     const response = await axios.post(`${BASE_URL}/order`, order);
     return response.data;
 }
+
+export async function getOpenOrders(userId: string, market: string) {
+    const response = await axios.get(`${BASE_URL}/order/open?userId=${userId}&market=${market}`);
+    return response.data;
+}
+
+export async function cancelOrder(orderId: string, market: string) {
+    const response = await axios.delete(`${BASE_URL}/order`, {
+        data: { orderId, market }
+    });
+    return response.data;
+}
+
+export async function onRamp(amount: string, userId: string) {
+    const response = await axios.post(`${BASE_URL}/onramp`, { amount, userId });
+    return response.data;
+}

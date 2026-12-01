@@ -24,13 +24,21 @@ export class User {
     }
 
     emit(message: OutgoingMessage) {
-        this.ws.send(JSON.stringify(message));
+        if (this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify(message));
+        }
     }
 
     private addListeners() {
         this.ws.on("message", (message: string) => {
             try {
-                const parsedMessage: IncomingMessage = JSON.parse(message.toString());
+                const parsedMessage: IncomingMessage & { method?: string } = JSON.parse(message.toString());
+                if (parsedMessage.method === "PING") {
+                    if (this.ws.readyState === WebSocket.OPEN) {
+                        this.ws.send(JSON.stringify({ type: "pong" }));
+                    }
+                    return;
+                }
                 if (parsedMessage.method === SUBSCRIBE && Array.isArray(parsedMessage.params)) {
                     parsedMessage.params.forEach(s => SubscriptionManager.getInstance().subscribe(this.id, s));
                 }

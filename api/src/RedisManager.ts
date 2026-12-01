@@ -33,6 +33,11 @@ export class RedisManager {
         });
     }
 
+    public sendOnly(message: MessageToEngine) {
+        const id = this.getRandomClientId();
+        this.publisher.lPush("messages", JSON.stringify({ clientId: id, message }));
+    }
+
     public getRandomClientId() {
         return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
     }

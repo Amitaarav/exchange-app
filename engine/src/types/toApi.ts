@@ -33,4 +33,26 @@ export type MessageToApi = {
 } | {
     type: "OPEN_ORDERS",
     payload: Order[]
+} | {
+    type: "BALANCE",
+    payload: {
+        [asset: string]: {
+            available: number;
+            locked: number;
+        }
+    }
+} | {
+    type: "TICKERS",
+    payload: {
+        firstPrice: string;
+        high: string;
+        lastPrice: string;
+        low: string;
+        priceChange: string;
+        priceChangePercent: string;
+        quoteVolume: string;
+        symbol: string;
+        trades: string;
+        volume: string;
+    }[]
 }

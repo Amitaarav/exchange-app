@@ -87,16 +87,23 @@ export class Orderbook {
         const fills: Fill[] = [];
         let executedQty = 0;
 
-        for (let i = 0; i < this.asks.sort.length; i++) {
-            // if order is completely filled then there is no need to check further
-            if(executedQty === order.quantity) {
+        // Match against lowest asks first (price-time priority)
+        this.asks.sort((a, b) => a.price - b.price);
+
+        for (let i = 0; i < this.asks.length; i++) {
+            if (executedQty === order.quantity) {
                 break;
             }
 
-            if (this.asks[i].price <= order.price){
-                const filledQty = Math.min((order.quantity - executedQty), this.asks[i].quantity);
+            if (this.asks[i].price <= order.price) {
+                const remainingAskQty = this.asks[i].quantity - this.asks[i].filled;
+                const filledQty = Math.min((order.quantity - executedQty), remainingAskQty);
+                if (filledQty <= 0) {
+                    continue;
+                }
                 executedQty += filledQty;
                 this.asks[i].filled += filledQty;
+                this.currentPrice = this.asks[i].price;
                 fills.push({
                     price: this.asks[i].price.toString(),
                     qty: filledQty,
@@ -124,11 +131,23 @@ export class Orderbook {
         const fills: Fill[] = [];
         let executedQty = 0;
 
+        // Match against highest bids first (price-time priority)
+        this.bids.sort((a, b) => b.price - a.price);
+
         for (let i = 0; i < this.bids.length; i++) {
-            if (this.bids[i].price >= order.price && executedQty < order.quantity) {
-                const amountRemaining = Math.min(order.quantity - executedQty, this.bids[i].quantity);
+            if (executedQty === order.quantity) {
+                break;
+            }
+
+            if (this.bids[i].price >= order.price) {
+                const remainingBidQty = this.bids[i].quantity - this.bids[i].filled;
+                const amountRemaining = Math.min(order.quantity - executedQty, remainingBidQty);
+                if (amountRemaining <= 0) {
+                    continue;
+                }
                 executedQty += amountRemaining;
                 this.bids[i].filled += amountRemaining;
+                this.currentPrice = this.bids[i].price;
                 fills.push({
                     price: this.bids[i].price.toString(),
                     qty: amountRemaining,
@@ -161,18 +180,22 @@ export class Orderbook {
 
         for (let i = 0; i < this.bids.length; i++) {
             const order = this.bids[i];
+            const remaining = order.quantity - order.filled;
+            if (remaining <= 0) continue;
             if (!bidsObj[order.price]) {
                 bidsObj[order.price] = 0;
             }
-            bidsObj[order.price] += order.quantity;
+            bidsObj[order.price] += remaining;
         }
 
         for (let i = 0; i < this.asks.length; i++) {
             const order = this.asks[i];
+            const remaining = order.quantity - order.filled;
+            if (remaining <= 0) continue;
             if (!asksObj[order.price]) {
                 asksObj[order.price] = 0;
             }
-            asksObj[order.price] += order.quantity;
+            asksObj[order.price] += remaining;
         }
 
         for (const price in bidsObj) {
@@ -182,6 +205,9 @@ export class Orderbook {
         for (const price in asksObj) {
             asks.push([price, asksObj[price].toString()]);
         }
+
+        bids.sort((a, b) => Number(b[0]) - Number(a[0]));
+        asks.sort((a, b) => Number(a[0]) - Number(b[0]));
 
         return {
             bids,

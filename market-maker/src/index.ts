@@ -3,25 +3,25 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const BASE_URL = process.env.BASE_URL;
-const TOTAL_BIDS = process.env.TOTAL_BIDS as unknown as number ;
-const TOTAL_ASK = process.env.TOTAL_ASK as unknown as number;
-const MARKET = process.env.MARKET;
-const USER_ID = process.env.USER_ID;
+const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
+const TOTAL_BIDS = Number(process.env.TOTAL_BIDS || 15);
+const TOTAL_ASK = Number(process.env.TOTAL_ASK || 15);
+const MARKET = process.env.MARKET || "TATA_INR";
+const USER_ID = process.env.USER_ID || "5";
 
 async function main() {
-    const price = 1000 + Math.random() * 10;
-    const openOrders = await axios.get(`${BASE_URL}/api/v1/order/open?userId=${USER_ID}&market=${MARKET}`);
+    try {
+        const price = 1000 + Math.random() * 10;
+        const openOrders = await axios.get(`${BASE_URL}/api/v1/order/open?userId=${USER_ID}&market=${MARKET}`);
 
-    const totalBids = openOrders.data.filter((o: any) => o.side === "buy").length;
-    const totalAsks = openOrders.data.filter((o: any) => o.side === "sell").length;
+        const totalBids = openOrders.data.filter((o: any) => o.side === "buy").length;
+        const totalAsks = openOrders.data.filter((o: any) => o.side === "sell").length;
 
-    const cancelledBids = await cancelBidsMoreThan(openOrders.data, price);
-    const cancelledAsks = await cancelAsksLessThan(openOrders.data, price);
+        const cancelledBids = await cancelBidsMoreThan(openOrders.data, price);
+        const cancelledAsks = await cancelAsksLessThan(openOrders.data, price);
 
-
-    let bidsToAdd = TOTAL_BIDS - totalBids - cancelledBids;
-    let asksToAdd = TOTAL_ASK - totalAsks - cancelledAsks;
+        let bidsToAdd = TOTAL_BIDS - (totalBids - cancelledBids);
+        let asksToAdd = TOTAL_ASK - (totalAsks - cancelledAsks);
 
     while(bidsToAdd > 0 || asksToAdd > 0) {
         if (bidsToAdd > 0) {
@@ -44,6 +44,10 @@ async function main() {
             });
             asksToAdd--;
         }
+    }
+
+    } catch (e) {
+        console.error("Market maker loop error:", e);
     }
 
     await new Promise(resolve => setTimeout(resolve, 1000));

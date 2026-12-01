@@ -29,13 +29,17 @@ export class User {
 
     private addListeners() {
         this.ws.on("message", (message: string) => {
-            const parsedMessage: IncomingMessage = JSON.parse(message);
-            if (parsedMessage.method === SUBSCRIBE) {
-                parsedMessage.params.forEach(s => SubscriptionManager.getInstance().subscribe(this.id, s));
-            }
+            try {
+                const parsedMessage: IncomingMessage = JSON.parse(message.toString());
+                if (parsedMessage.method === SUBSCRIBE && Array.isArray(parsedMessage.params)) {
+                    parsedMessage.params.forEach(s => SubscriptionManager.getInstance().subscribe(this.id, s));
+                }
 
-            if (parsedMessage.method === UNSUBSCRIBE) {
-                parsedMessage.params.forEach(s => SubscriptionManager.getInstance().unsubscribe(this.id, parsedMessage.params[0]));
+                if (parsedMessage.method === UNSUBSCRIBE && Array.isArray(parsedMessage.params)) {
+                    parsedMessage.params.forEach(s => SubscriptionManager.getInstance().unsubscribe(this.id, s));
+                }
+            } catch (e) {
+                console.error("Invalid WebSocket message:", e);
             }
         });
     }

@@ -20,24 +20,24 @@ export function Depth({ market }: {market: string}) {
                 const bidsAfterUpdate = [...(originalBids || [])];
 
                 for (let i = 0; i < bidsAfterUpdate.length; i++) {
-                    for (let j = 0; j < data.bids.length; j++)  {
+                    for (let j = 0; j < (data.bids?.length || 0); j++)  {
                         if (bidsAfterUpdate[i][0] === data.bids[j][0]) {
                             bidsAfterUpdate[i][1] = data.bids[j][1];
                             if (Number(bidsAfterUpdate[i][1]) === 0) {
                                 bidsAfterUpdate.splice(i, 1);
+                                i--;
                             }
                             break;
                         }
                     }
                 }
 
-                for (let j = 0; j < data.bids.length; j++)  {
+                for (let j = 0; j < (data.bids?.length || 0); j++)  {
                     if (Number(data.bids[j][1]) !== 0 && !bidsAfterUpdate.map(x => x[0]).includes(data.bids[j][0])) {
                         bidsAfterUpdate.push(data.bids[j]);
-                        break;
                     }
                 }
-                bidsAfterUpdate.sort((x, y) => Number(y[0]) > Number(x[0]) ? -1 : 1);
+                bidsAfterUpdate.sort((x, y) => Number(y[0]) - Number(x[0]));
                 return bidsAfterUpdate; 
             });
 
@@ -45,24 +45,24 @@ export function Depth({ market }: {market: string}) {
                 const asksAfterUpdate = [...(originalAsks || [])];
 
                 for (let i = 0; i < asksAfterUpdate.length; i++) {
-                    for (let j = 0; j < data.asks.length; j++)  {
+                    for (let j = 0; j < (data.asks?.length || 0); j++)  {
                         if (asksAfterUpdate[i][0] === data.asks[j][0]) {
                             asksAfterUpdate[i][1] = data.asks[j][1];
                             if (Number(asksAfterUpdate[i][1]) === 0) {
                                 asksAfterUpdate.splice(i, 1);
+                                i--;
                             }
                             break;
                         }
                     }
                 }
 
-                for (let j = 0; j < data.asks.length; j++)  {
+                for (let j = 0; j < (data.asks?.length || 0); j++)  {
                     if (Number(data.asks[j][1]) !== 0 && !asksAfterUpdate.map(x => x[0]).includes(data.asks[j][0])) {
                         asksAfterUpdate.push(data.asks[j]);
-                        break;
                     }
                 }
-                asksAfterUpdate.sort((x, y) => Number(y[0]) > Number(x[0]) ? 1 : -1);
+                asksAfterUpdate.sort((x, y) => Number(x[0]) - Number(y[0]));
                 return asksAfterUpdate; 
             });
         }, `DEPTH-${market}`);
@@ -70,12 +70,16 @@ export function Depth({ market }: {market: string}) {
         SignalingManager.getInstance().sendMessage({"method":"SUBSCRIBE","params":[`depth@${market}`]});
 
         getDepth(market).then(d => {    
-            setBids(d.bids.reverse());
-            setAsks(d.asks);
-        });
+            setBids((d.bids || []).slice().reverse());
+            setAsks(d.asks || []);
+        }).catch(() => {});
 
-        getTicker(market).then(t => setPrice(t.lastPrice));
-        getTrades(market).then(t => setPrice(t[0].price));
+        getTicker(market).then(t => setPrice(t.lastPrice)).catch(() => {});
+        getTrades(market).then(t => {
+            if (Array.isArray(t) && t[0]?.price) {
+                setPrice(t[0].price);
+            }
+        }).catch(() => {});
 
         return () => {
             SignalingManager.getInstance().sendMessage({"method":"UNSUBSCRIBE","params":[`depth@${market}`]});

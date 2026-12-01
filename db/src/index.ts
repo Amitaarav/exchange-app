@@ -15,30 +15,37 @@ const pgClient = new Client({
 
 pgClient.connect();
 
+function sleep(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function main() {
     const redisClient = createClient();
     await redisClient.connect();
     console.log("connected to redis");
 
     while (true) {
-        const response = await redisClient.rPop("db_processor" as string)
-        if (!response) {
-
-        }  else {
-            const data: DbMessage = JSON.parse(response);
-            if (data.type === "TRADE_ADDED") {
-                console.log("adding data");
-                console.log(data);
-                const price = data.data.price;
-                const timestamp = new Date(data.data.timestamp);
-                const query = 'INSERT INTO tata_prices (time, price) VALUES ($1, $2)';
-                // TODO: How to add volume?
-                const values = [timestamp, price];
-                await pgClient.query(query, values);
+        try {
+            const response = await redisClient.rPop("db_processor" as string);
+            if (!response) {
+                await sleep(100);
+            } else {
+                const data: DbMessage = JSON.parse(response);
+                if (data.type === "TRADE_ADDED") {
+                    const price = Number(data.data.price);
+                    const volume = Number(data.data.quantity);
+                    const market = data.data.market;
+                    const timestamp = new Date(data.data.timestamp);
+                    const query = 'INSERT INTO tata_prices (time, price, volume, currency_code) VALUES ($1, $2, $3, $4)';
+                    const values = [timestamp, price, volume, market];
+                    await pgClient.query(query, values);
+                }
             }
+        } catch (err) {
+            console.error("Error processing DB message:", err);
+            await sleep(500);
         }
     }
-
 }
 
 main();

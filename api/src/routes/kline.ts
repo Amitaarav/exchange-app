@@ -13,8 +13,6 @@ const pgClient = new Client({
     port: (process.env.POSTGRES_PORT as unknown as number),
 });
 
-pgClient.connect();
-
 pgClient.connect((err) => {
     if (err) {
         console.error('Failed to connect to the database:', err.stack);
@@ -27,36 +25,44 @@ pgClient.connect((err) => {
 export const klineRouter = Router();
 
 klineRouter.get("/", async (req, res) => {
-    const { market, interval, startTime, endTime } = req.query;
+    const market = (req.query.symbol || req.query.market) as string | undefined;
+    const { interval, startTime, endTime } = req.query;
 
-    let query;
+    let tableName: string;
     switch (interval) {
         case '1m':
-            query = `SELECT * FROM klines_1m WHERE bucket >= $1 AND bucket <= $2`;
+            tableName = 'klines_1m';
             break;
         case '1h':
-            query = `SELECT * FROM klines_1m WHERE  bucket >= $1 AND bucket <= $2`;
+            tableName = 'klines_1h';
             break;
         case '1w':
-            query = `SELECT * FROM klines_1w WHERE bucket >= $1 AND bucket <= $2`;
+            tableName = 'klines_1w';
             break;
         default:
             return res.status(400).send('Invalid interval');
     }
 
+    const start = new Date(Number(startTime) * 1000);
+    const end = new Date(Number(endTime) * 1000);
+
     try {
-        //@ts-ignore
-        const result = await pgClient.query(query, [new Date(startTime * 1000 as string), new Date(endTime * 1000 as string)]);
+        const query = market
+            ? `SELECT * FROM ${tableName} WHERE bucket >= $1 AND bucket <= $2 AND currency_code = $3 ORDER BY bucket ASC`
+            : `SELECT * FROM ${tableName} WHERE bucket >= $1 AND bucket <= $2 ORDER BY bucket ASC`;
+        const values = market ? [start, end, market] : [start, end];
+
+        const result = await pgClient.query(query, values);
         res.json(result.rows.map(x => ({
-            close: x.close,
+            close: x.close?.toString() ?? "0",
             end: x.bucket,
-            high: x.high,
-            low: x.low,
-            open: x.open,
-            quoteVolume: x.quoteVolume,
-            start: x.start,
-            trades: x.trades,
-            volume: x.volume,
+            high: x.high?.toString() ?? "0",
+            low: x.low?.toString() ?? "0",
+            open: x.open?.toString() ?? "0",
+            quoteVolume: "0",
+            start: x.bucket,
+            trades: "0",
+            volume: x.volume?.toString() ?? "0",
         })));
     } catch (err) {
         console.log(err);

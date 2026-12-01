@@ -15,6 +15,10 @@ app.use(cors());
 app.use(express.json());
 app.use(rateLimit(120, 10_000));
 
+app.get("/health", (_req, res) => {
+    res.json({ status: "ok", uptime: process.uptime(), timestamp: Date.now() });
+});
+
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/onramp", onrampRouter);
 app.use("/api/v1/order", orderRouter);

@@ -1,4 +1,8 @@
 import { BASE_CURRENCY } from "./Engine";
+import { addNumbersExact, fromScaled, subNumbersExact, toScaled } from "./fixedPoint";
+
+export type OrderType = "LIMIT" | "IOC" | "POST_ONLY";
+export type StpMode = "NONE" | "CANCEL_TAKER";
 
 export interface Order {
     price: number;
@@ -7,6 +11,8 @@ export interface Order {
     filled: number;
     side: "buy" | "sell";
     userId: string;
+    orderType?: OrderType;
+    stp?: StpMode;
 }
 
 export interface Fill {
@@ -21,16 +27,24 @@ export class Orderbook {
     bids: Order[];
     asks: Order[];
     baseAsset: string;
-    quoteAsset: string = BASE_CURRENCY;
+    quoteAsset: string;
     lastTradeId: number;
     currentPrice: number;
 
-    constructor(baseAsset: string, bids: Order[], asks: Order[], lastTradeId: number, currentPrice: number) {
+    constructor(
+        baseAsset: string,
+        bids: Order[],
+        asks: Order[],
+        lastTradeId: number,
+        currentPrice: number,
+        quoteAsset: string = BASE_CURRENCY
+    ) {
         this.bids = bids;
         this.asks = asks;
         this.baseAsset = baseAsset;
+        this.quoteAsset = quoteAsset;
         this.lastTradeId = lastTradeId || 0;
-        this.currentPrice = currentPrice ||0;
+        this.currentPrice = currentPrice || 0;
     }
 
     ticker() {
@@ -40,6 +54,7 @@ export class Orderbook {
     getSnapshot() {
         return {
             baseAsset: this.baseAsset,
+            quoteAsset: this.quoteAsset,
             bids: this.bids,
             asks: this.asks,
             lastTradeId: this.lastTradeId,
@@ -47,62 +62,86 @@ export class Orderbook {
         }
     }
 
-    //TODO: Add self trade prevention
+    private wouldCross(order: Order): boolean {
+        if (order.side === "buy") {
+            return this.asks.some(a => a.price <= order.price && a.quantity - a.filled > 0);
+        }
+        return this.bids.some(b => b.price >= order.price && b.quantity - b.filled > 0);
+    }
+
     addOrder(order: Order): {
         executedQty: number,
-        fills: Fill[]
+        fills: Fill[],
+        rejected?: boolean
     } {
+        const orderType: OrderType = order.orderType || "LIMIT";
+
+        // POST_ONLY orders must rest on the book and never take liquidity
+        if (orderType === "POST_ONLY" && this.wouldCross(order)) {
+            return {
+                executedQty: 0,
+                fills: [],
+                rejected: true
+            };
+        }
+
         if (order.side === "buy") {
-            const {executedQty, fills} = this.matchBid(order); 
+            const { executedQty, fills } = this.matchBid(order);
             order.filled = executedQty;
-            if (executedQty === order.quantity) {
+            if (executedQty === order.quantity || orderType === "IOC") {
                 return {
                     executedQty,
                     fills
-                }
+                };
             }
             this.bids.push(order);
             return {
                 executedQty,
                 fills
-            }
+            };
         } else {
-            const {executedQty, fills} = this.matchAsk(order);
+            const { executedQty, fills } = this.matchAsk(order);
             order.filled = executedQty;
-            if (executedQty === order.quantity) {
+            if (executedQty === order.quantity || orderType === "IOC") {
                 return {
                     executedQty,
                     fills
-                }
+                };
             }
             this.asks.push(order);
             return {
                 executedQty,
                 fills
-            }
+            };
         }
     }
 
     matchBid(order: Order): {fills: Fill[], executedQty: number} {
         const fills: Fill[] = [];
-        let executedQty = 0;
+        let executedScaled = 0n;
+        const orderQtyScaled = toScaled(order.quantity);
 
         // Match against lowest asks first (price-time priority)
         this.asks.sort((a, b) => a.price - b.price);
 
         for (let i = 0; i < this.asks.length; i++) {
-            if (executedQty === order.quantity) {
+            if (executedScaled >= orderQtyScaled) {
                 break;
             }
 
             if (this.asks[i].price <= order.price) {
-                const remainingAskQty = this.asks[i].quantity - this.asks[i].filled;
-                const filledQty = Math.min((order.quantity - executedQty), remainingAskQty);
-                if (filledQty <= 0) {
+                if (order.stp === "CANCEL_TAKER" && this.asks[i].userId === order.userId) {
+                    break;
+                }
+                const remainingAskScaled = toScaled(this.asks[i].quantity) - toScaled(this.asks[i].filled);
+                const remainingOrderScaled = orderQtyScaled - executedScaled;
+                const filledScaled = remainingOrderScaled < remainingAskScaled ? remainingOrderScaled : remainingAskScaled;
+                if (filledScaled <= 0n) {
                     continue;
                 }
-                executedQty += filledQty;
-                this.asks[i].filled += filledQty;
+                const filledQty = fromScaled(filledScaled);
+                executedScaled += filledScaled;
+                this.asks[i].filled = addNumbersExact(this.asks[i].filled, filledQty);
                 this.currentPrice = this.asks[i].price;
                 fills.push({
                     price: this.asks[i].price.toString(),
@@ -115,7 +154,7 @@ export class Orderbook {
         }
 
         for (let i = 0; i < this.asks.length; i++) {
-            if (this.asks[i].filled === this.asks[i].quantity) {
+            if (toScaled(this.asks[i].filled) >= toScaled(this.asks[i].quantity)) {
                 this.asks.splice(i, 1);
                 i--;
             }
@@ -123,34 +162,40 @@ export class Orderbook {
 
         return {
             fills,
-            executedQty
+            executedQty: fromScaled(executedScaled)
         };
     }
 
     matchAsk(order: Order): {fills: Fill[], executedQty: number} {
         const fills: Fill[] = [];
-        let executedQty = 0;
+        let executedScaled = 0n;
+        const orderQtyScaled = toScaled(order.quantity);
 
         // Match against highest bids first (price-time priority)
         this.bids.sort((a, b) => b.price - a.price);
 
         for (let i = 0; i < this.bids.length; i++) {
-            if (executedQty === order.quantity) {
+            if (executedScaled >= orderQtyScaled) {
                 break;
             }
 
             if (this.bids[i].price >= order.price) {
-                const remainingBidQty = this.bids[i].quantity - this.bids[i].filled;
-                const amountRemaining = Math.min(order.quantity - executedQty, remainingBidQty);
-                if (amountRemaining <= 0) {
+                if (order.stp === "CANCEL_TAKER" && this.bids[i].userId === order.userId) {
+                    break;
+                }
+                const remainingBidScaled = toScaled(this.bids[i].quantity) - toScaled(this.bids[i].filled);
+                const remainingOrderScaled = orderQtyScaled - executedScaled;
+                const filledScaled = remainingOrderScaled < remainingBidScaled ? remainingOrderScaled : remainingBidScaled;
+                if (filledScaled <= 0n) {
                     continue;
                 }
-                executedQty += amountRemaining;
-                this.bids[i].filled += amountRemaining;
+                const filledQty = fromScaled(filledScaled);
+                executedScaled += filledScaled;
+                this.bids[i].filled = addNumbersExact(this.bids[i].filled, filledQty);
                 this.currentPrice = this.bids[i].price;
                 fills.push({
                     price: this.bids[i].price.toString(),
-                    qty: amountRemaining,
+                    qty: filledQty,
                     tradeId: this.lastTradeId++,
                     otherUserId: this.bids[i].userId,
                     markerOrderId: this.bids[i].orderId
@@ -159,14 +204,14 @@ export class Orderbook {
         }
         
         for (let i = 0; i < this.bids.length; i++) {
-            if (this.bids[i].filled === this.bids[i].quantity) {
+            if (toScaled(this.bids[i].filled) >= toScaled(this.bids[i].quantity)) {
                 this.bids.splice(i, 1);
                 i--;
             }
         }
         return {
             fills,
-            executedQty
+            executedQty: fromScaled(executedScaled)
         };
     }
 
@@ -180,22 +225,22 @@ export class Orderbook {
 
         for (let i = 0; i < this.bids.length; i++) {
             const order = this.bids[i];
-            const remaining = order.quantity - order.filled;
+            const remaining = subNumbersExact(order.quantity, order.filled);
             if (remaining <= 0) continue;
             if (!bidsObj[order.price]) {
                 bidsObj[order.price] = 0;
             }
-            bidsObj[order.price] += remaining;
+            bidsObj[order.price] = addNumbersExact(bidsObj[order.price], remaining);
         }
 
         for (let i = 0; i < this.asks.length; i++) {
             const order = this.asks[i];
-            const remaining = order.quantity - order.filled;
+            const remaining = subNumbersExact(order.quantity, order.filled);
             if (remaining <= 0) continue;
             if (!asksObj[order.price]) {
                 asksObj[order.price] = 0;
             }
-            asksObj[order.price] += remaining;
+            asksObj[order.price] = addNumbersExact(asksObj[order.price], remaining);
         }
 
         for (const price in bidsObj) {
